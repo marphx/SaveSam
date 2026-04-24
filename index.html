@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Super Adrian: A Brother's Quest</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; width: 100%;
+    overflow: hidden;
+    background: #0a0612;
+    font-family: 'Press Start 2P', 'Courier New', monospace;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+    position: fixed;
+  }
+  #stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center top, #2a1a4a 0%, #0a0612 70%), #0a0612;
+  }
+  #frame {
+    position: relative;
+    width: min(calc(100vw - 16px), calc((100vh - 16px) * 0.5625));
+    height: min(calc(100vh - 16px), calc((100vw - 16px) * 1.7778));
+    max-width: 480px; max-height: 854px;
+    border: 3px solid #3a2a5a;
+    border-radius: 14px;
+    box-shadow: 0 0 0 2px #1a0a2a, 0 0 40px rgba(120,60,200,0.3), inset 0 0 0 1px rgba(255,255,255,0.05);
+    overflow: hidden;
+    background: #000;
+  }
+  #game {
+    display: block; width: 100%; height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .btn {
+    position: absolute;
+    width: 56px; height: 56px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(80,60,120,0.85), rgba(40,20,70,0.85));
+    border: 2px solid rgba(180,160,220,0.7);
+    color: #fff; font-size: 22px; font-family: inherit;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    touch-action: none; z-index: 10;
+    transition: transform 0.05s, box-shadow 0.05s;
+    text-shadow: 0 1px 0 rgba(0,0,0,0.6);
+  }
+  .btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    background: linear-gradient(180deg, rgba(120,90,170,0.95), rgba(60,40,100,0.95));
+  }
+  #btn-left  { bottom: 16px; left: 16px; }
+  #btn-right { bottom: 16px; left: 80px; }
+  #btn-jump  {
+    bottom: 16px; right: 16px;
+    background: linear-gradient(180deg, rgba(200,80,40,0.9), rgba(140,40,10,0.9));
+    border-color: rgba(255,180,120,0.8);
+  }
+  #btn-jump:active {
+    background: linear-gradient(180deg, rgba(240,120,60,0.95), rgba(180,60,20,0.95));
+  }
+  .hidden { display: none !important; }
+  #start-btn {
+    position: absolute;
+    left: 50%; bottom: 14%;
+    transform: translateX(-50%);
+    padding: 14px 28px;
+    background: linear-gradient(180deg, #ffd23a 0%, #ff9a1a 50%, #c85a10 100%);
+    border: 3px solid #2a0a0a;
+    border-radius: 10px;
+    color: #2a0a0a;
+    font-family: inherit; font-size: 14px; letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: 0 5px 0 #5a1a0a, 0 8px 20px rgba(255,120,40,0.5), inset 0 2px 0 rgba(255,255,255,0.5);
+    text-shadow: 1px 1px 0 rgba(255,220,150,0.6);
+    z-index: 20;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  #start-btn:active {
+    transform: translateX(-50%) translateY(4px);
+    box-shadow: 0 1px 0 #5a1a0a, 0 3px 10px rgba(255,120,40,0.5), inset 0 2px 0 rgba(255,255,255,0.5);
+    animation: none;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: translateX(-50%) scale(1); }
+    50% { transform: translateX(-50%) scale(1.06); }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="game"></canvas>
+    <button class="btn hidden" id="btn-left" aria-label="Left">◀</button>
+    <button class="btn hidden" id="btn-right" aria-label="Right">▶</button>
+    <button class="btn hidden" id="btn-jump" aria-label="Jump">▲</button>
+    <button id="start-btn">SAVE THE DAY!</button>
+  </div>
+</div>
+<script>
+/* =========================================================
+   SUPER ADRIAN: A BROTHER'S QUEST
+   Designed by Uncle Mario
+   ========================================================= */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const frame = document.getElementById('frame');
+const startBtn = document.getElementById('start-btn');
+
+const VW = 240, VH = 427; // portrait virtual resolution
+let scale = 1;
+
+function resize() {
+  const rect = frame.getBoundingClientRect();
+  canvas.width = Math.floor(rect.width);
+  canvas.height = Math.floor(rect.height);
+  const sx = canvas.width / VW, sy = canvas.height / VH;
+  scale = Math.min(sx, sy);
+  // We'll fill entire frame; compute offsets
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+setTimeout(resize, 0);
+resize();
+
+// Offsets to center virtual canvas inside real canvas
+function offX() { return (canvas.width - VW * scale) / 2; }
+function offY() { return (canvas.height - VH * scale) / 2; }
+
+// Palette
+const C = {
+  skyTop: '#4a2a7a', skyMid: '#8a3a8a', skyLow: '#c85a6a', skyHorizon: '#ff9a5a',
+  mountain1: '#2a1442', mountain2: '#3d2058',
+  ground: '#8a4a1a', sand: '#b8752a',
+  brick: '#6a3a2a', brickLt: '#8a5a3a', brickDk: '#3a1a10',
+  steel: '#4a4a6a', steelLt: '#7a7a9a', steelDk: '#2a2a4a',
+  adrianSkin: '#f0c090', adrianSkinShade: '#c88a5a',
+  adrianHair: '#1a0a08', adrianHat: '#6a3a1a', adrianHatBand: '#3a1a08',
+  adrianShirt: '#d82020', adrianShirtLt: '#ff4040', adrianShirtDk: '#8a0a0a',
+  adrianA: '#ffffff', adrianPants: '#2a4a8a', adrianPantsLt: '#4a6aaa',
+  adrianCape: '#ffd23a', adrianCapeDk: '#c89010',
+  adrianBag: '#5a2a10', adrianBagLt: '#8a4a20',
+  adrianBoot: '#1a0a08',
+  samSkin: '#f0c090', samHair: '#2a1a10',
+  samDiaper: '#ffffff', samDiaperShade: '#c8c8d8',
+  samBottle: '#a8d8ff', samBottleCap: '#c83a3a', samBottleMilk: '#fff8e8',
+  monsterA: '#8a3acb', monsterB: '#c83a7a', monsterC: '#3aa8c8',
+  monsterShade: '#4a1a6a',
+  eyeW: '#ffffff', eyeB: '#1a0a2a',
+  momSkin: '#f0c090', momHair: '#1a0a08', momDress: '#c83a7a', momDressLt: '#ff5a9a',
+  dadSkin: '#f0c090', dadHair: '#1a0a08', dadShirt: '#3a6ac8', dadShirtLt: '#5a8aea', dadPants: '#2a2a3a',
+  sis1Skin: '#b8804a', sis1Hair: '#1a0a08', sis1Dress: '#8a3aea', sis1DressLt: '#aa5aff',
+  sis2Skin: '#f0c090', sis2Hair: '#3a2010', sis2Dress: '#ff8a2a', sis2DressLt: '#ffaa5a',
+  gold: '#ffd23a', goldDk: '#c89010',
+  text: '#ffffff', textShadow: '#1a0a2a',
+  cactus: '#3a7a3a', cactusDk: '#1a4a1a'
+};
+
+// Pixel drawing helper in virtual coords
+function rect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(
+    Math.floor(offX() + x * scale),
+    Math.floor(offY() + y * scale),
+    Math.ceil(w * scale),
+    Math.ceil(h * scale)
+  );
+}
+
+// Input
+const input = { left:false, right:false, jump:false };
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w'].includes(e.key)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+function bindBtn(id, prop) {
+  const el = document.getElementById(id);
+  const on = e => { e.preventDefault(); input[prop] = true; };
+  const off = e => { e.preventDefault(); input[prop] = false; };
+  el.addEventListener('touchstart', on, {passive:false});
+  el.addEventListener('touchend', off, {passive:false});
+  el.addEventListener('touchcancel', off, {passive:false});
+  el.addEventListener('mousedown', on);
+  el.addEventListener('mouseup', off);
+  el.addEventListener('mouseleave', off);
+}
+bindBtn('btn-left','left');
+bindBtn('btn-right','right');
+bindBtn('btn-jump','jump');
+
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+startBtn.addEventListener('click', () => {
+  startGame();
+});
+
+
+// ===== 8-BIT LEVEL MUSIC =====
+// One-file browser synth. No audio files needed.
+let audioCtx = null;
+let musicTimer = null;
+let musicStep = 0;
+let currentMusicLevel = 0;
+let musicRunning = false;
+
+const levelSongs = {
+  1: {
+    bpm: 108,
+    melody: ['C5','E5','G5','E5','A5','G5','E5','D5','C5','E5','G5','C6','B5','G5','E5','G5'],
+    bass:   ['C3',null,'C3',null,'F3',null,'G3',null,'C3',null,'C3',null,'G3',null,'C3',null],
+    harmony:['E4',null,null,null,'A4',null,null,null,'G4',null,null,null,'E4',null,null,null],
+    drumRate: 4
+  },
+  2: {
+    bpm: 132,
+    melody: ['D5','F5','A5','D6','C6','A5','F5','E5','D5','F5','A5','C6','A5','F5','E5','F5'],
+    bass:   ['D3',null,'D3',null,'G3',null,'A3',null,'D3',null,'F3',null,'A3',null,'D3',null],
+    harmony:['F4',null,'A4',null,'G4',null,'A4',null,'F4',null,'A4',null,'C5',null,'A4',null],
+    drumRate: 3
+  },
+  3: {
+    bpm: 164,
+    melody: ['E5','G5','B5','E6','D6','B5','G5','B5','A5','C6','E6','A6','G6','E6','C6','B5'],
+    bass:   ['E3','E3',null,'E3','A3','A3',null,'A3','C3','C3',null,'C3','B2','B2',null,'B2'],
+    harmony:['G4',null,'B4',null,'A4',null,'B4',null,'C5',null,'E5',null,'D5',null,'B4',null],
+    drumRate: 2
+  }
+};
+
+function initAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function noteFreq(note) {
+  if (!note) return 0;
+  const match = String(note).match(/^([A-G]#?)(\d)$/);
+  if (!match) return 0;
+  const semis = {C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
+  const octave = parseInt(match[2], 10);
+  const midi = (octave + 1) * 12 + semis[match[1]];
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function playTone(note, duration, gain, wave = 'square', detune = 0) {
+  if (!audioCtx || !note) return;
+  const freq = typeof note === 'number' ? note : noteFreq(note);
+  if (!freq) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const amp = audioCtx.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(freq, now);
+  osc.detune.setValueAtTime(detune, now);
+  amp.gain.setValueAtTime(0.0001, now);
+  amp.gain.linearRampToValueAtTime(gain, now + 0.01);
+  amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.connect(amp);
+  amp.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.03);
+}
+
+function playKick() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const amp = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(120, now);
+  osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+  amp.gain.setValueAtTime(0.18, now);
+  amp.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+  osc.connect(amp);
+  amp.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
+function playNoise(duration, gain) {
+  if (!audioCtx) return;
+  const sr = audioCtx.sampleRate;
+  const buffer = audioCtx.createBuffer(1, Math.max(1, Math.floor(sr * duration)), sr);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = audioCtx.createBufferSource();
+  const filter = audioCtx.createBiquadFilter();
+  const amp = audioCtx.createGain();
+  const now = audioCtx.currentTime;
+  filter.type = 'highpass';
+  filter.frequency.setValueAtTime(1800, now);
+  amp.gain.setValueAtTime(gain, now);
+  amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  src.buffer = buffer;
+  src.connect(filter);
+  filter.connect(amp);
+  amp.connect(audioCtx.destination);
+  src.start(now);
+  src.stop(now + duration);
+}
+
+function playLevelMusic(level) {
+  initAudio();
+  stopMusic();
+  const song = levelSongs[level];
+  if (!song || !audioCtx) return;
+  currentMusicLevel = level;
+  musicStep = 0;
+  musicRunning = true;
+  const stepMs = (60000 / song.bpm) / 4;
+  tickMusic(song);
+  musicTimer = setInterval(() => tickMusic(song), stepMs);
+}
+
+function stopMusic() {
+  musicRunning = false;
+  currentMusicLevel = 0;
+  if (musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
+}
+
+function tickMusic(song) {
+  if (!musicRunning || !audioCtx) return;
+  const step = musicStep % song.melody.length;
+  const beatDur = (60 / song.bpm) / 4;
+  const melodyNote = song.melody[step];
+  const bassNote = song.bass[step % song.bass.length];
+  const harmonyNote = song.harmony[step % song.harmony.length];
+
+  playTone(melodyNote, beatDur * 0.88, 0.045, 'square');
+  if (harmonyNote) playTone(harmonyNote, beatDur * 0.75, 0.018, 'triangle');
+  if (bassNote) playTone(bassNote, beatDur * 1.4, 0.04, 'square', -8);
+
+  if (musicStep % song.drumRate === 0) playKick();
+  if (musicStep % 4 === 2) playNoise(0.045, 0.035);
+  if (musicStep % 8 === 7) playNoise(0.075, 0.025);
+
+  musicStep++;
+}
+
+function playVictoryJingle() {
+  initAudio();
+  if (!audioCtx) return;
+  const notes = ['C5','E5','G5','C6','G5','C6'];
+  notes.forEach((n, i) => {
+    setTimeout(() => playTone(n, 0.18, 0.06, 'square'), i * 110);
+  });
+}
+
+// Game state
+const state = {
+  screen: 'title',
+  t: 0, winT: 0,
+  stars: 0, bumps: 0,
+  cheerIndex: 0, cheerTimer: 0,
+  celebrateLine: 0,
+  level: 1,
+  maxLevel: 3,
+  levelBannerT: 0
+};
+
+const cheers = [
+  "YOU CAN DO IT!",
+  "SAVE SAM!",
+  "GO ADRIAN!",
+  "ALMOST THERE!",
+  "BE BRAVE!",
+  "WE LOVE YOU!",
+  "JUMP HIGH!",
+  "HERO!"
+];
+
+const levelNames = [
+  '',
+  'SUNSET DESERT',
+  'TOXIC TWILIGHT',
+  'STORM FORTRESS'
+];
+
+const levelThemes = {
+  1: {
+    skyBands: ['#4a2a7a', '#6a2a8a', '#8a3a8a', '#c85a6a', '#ff9a5a'],
+    orbOuter: '#ffe28a',
+    orbInner: '#fff2a8',
+    orbType: 'sun',
+    mountain1: '#2a1442',
+    mountain2: '#3d2058',
+    cityPalette: ['#1a0830', '#0a0420', '#2a1440'],
+    window: '#ffd26a',
+    cloud1: '#fff5e1',
+    cloud2: '#e8d5b8',
+    ground: '#8a4a1a',
+    sand: '#b8752a',
+    platformMain: '#4a4a6a',
+    platformLight: '#7a7a9a',
+    platformDark: '#2a2a4a',
+    platformBolt: '#c89010',
+    decor: 'cactus'
+  },
+  2: {
+    skyBands: ['#081820', '#103a35', '#195f54', '#2f8f72', '#78c46d'],
+    orbOuter: '#d4ff8c',
+    orbInner: '#efffc8',
+    orbType: 'moon',
+    mountain1: '#08231f',
+    mountain2: '#0e3530',
+    cityPalette: ['#081410', '#10201b', '#18332a'],
+    window: '#baff63',
+    cloud1: '#b7f3c7',
+    cloud2: '#6bb18a',
+    ground: '#3d2b14',
+    sand: '#5c4a21',
+    platformMain: '#4b5f36',
+    platformLight: '#83a15f',
+    platformDark: '#26331a',
+    platformBolt: '#d7ff67',
+    decor: 'deadTree'
+  },
+  3: {
+    skyBands: ['#050814', '#102040', '#20386a', '#3558a4', '#89b7ff'],
+    orbOuter: '#d6f0ff',
+    orbInner: '#ffffff',
+    orbType: 'storm',
+    mountain1: '#091126',
+    mountain2: '#14274a',
+    cityPalette: ['#0a1430', '#122046', '#1b2f63'],
+    window: '#c8ecff',
+    cloud1: '#dde9ff',
+    cloud2: '#9db7e3',
+    ground: '#3a435f',
+    sand: '#5d6d92',
+    platformMain: '#506a94',
+    platformLight: '#8cb6ff',
+    platformDark: '#22324f',
+    platformBolt: '#eef8ff',
+    decor: 'crystal'
+  }
+};
+
+function getTheme(level = state.level) {
+  return levelThemes[level] || levelThemes[1];
+}
+
+const player = {
+  x: 30, y: 0, w: 18, h: 28,
+  vx: 0, vy: 0,
+  onGround: false, facing: 1, animT: 0
+};
+
+let platforms = [], monsters = [], stars = [], goal = null, worldH = 0;
+
+function levelConfig(level) {
+  if (level === 2) {
+    return {
+      floors: 8,
+      floorH: 92,
+      mainW: 135,
+      smallW: 55,
+      smallGapY: 50,
+      monsterStart: 0,
+      monsterSpeed: 0.45,
+      monsterSpeedAdd: 0.07,
+      monsterRange: 58,
+      extraMonsterEvery: 3,
+      starYOffset: 30
+    };
+  }
+  if (level === 3) {
+    return {
+      floors: 9,
+      floorH: 90,
+      mainW: 128,
+      smallW: 54,
+      smallGapY: 54,
+      monsterStart: 0,
+      monsterSpeed: 0.58,
+      monsterSpeedAdd: 0.08,
+      monsterRange: 66,
+      extraMonsterEvery: 2,
+      starYOffset: 34
+    };
+  }
+  return {
+    floors: 7,
+    floorH: 95,
+    mainW: 150,
+    smallW: 60,
+    smallGapY: 45,
+    monsterStart: 1,
+    monsterSpeed: 0.3,
+    monsterSpeedAdd: 0.05,
+    monsterRange: 50,
+    extraMonsterEvery: 0,
+    starYOffset: 28
+  };
+}
+
+function clearInput() {
+  input.left = false;
+  input.right = false;
+  input.jump = false;
+  for (const k in keys) keys[k] = false;
+}
+
+function buildLevel(level = state.level) {
+  platforms = []; monsters = []; stars = [];
+  const cfg = levelConfig(level);
+  const floors = cfg.floors;
+  const floorH = cfg.floorH;
+  const monsterSize = level === 1 ? {w:18, h:16} : level === 2 ? {w:22, h:20} : {w:26, h:24};
+  worldH = floors * floorH + 180;
+
+  // Ground
+  platforms.push({x:0, y: worldH - 30, w: VW, h: 30, ground:true});
+
+  for (let i = 0; i < floors; i++) {
+    const y = worldH - 30 - (i + 1) * floorH;
+    const leftSide = i % 2 === 0;
+    if (leftSide) {
+      platforms.push({x:0, y:y, w:cfg.mainW, h:12});
+      platforms.push({x:VW - cfg.smallW, y:y - cfg.smallGapY, w:cfg.smallW, h:12});
+    } else {
+      platforms.push({x:VW - cfg.mainW, y:y, w:cfg.mainW, h:12});
+      platforms.push({x:0, y:y - cfg.smallGapY, w:cfg.smallW, h:12});
+    }
+    if (i >= cfg.monsterStart) {
+      const mx = leftSide ? 35 + Math.random()*Math.max(20, cfg.mainW - 80) : VW - cfg.mainW + 30 + Math.random()*Math.max(20, cfg.mainW - 80);
+      const types = ['a','b','c'];
+      monsters.push({
+        x:mx,
+        y:y - monsterSize.h,
+        w:monsterSize.w,
+        h:monsterSize.h,
+        vx: cfg.monsterSpeed + i*cfg.monsterSpeedAdd,
+        startX:mx,
+        range:Math.max(cfg.monsterRange, monsterSize.w + 18),
+        type: types[(i + level) % 3],
+        t: Math.random()*100,
+        level
+      });
+    }
+    if (cfg.extraMonsterEvery && i > 1 && i % cfg.extraMonsterEvery === 0) {
+      const mx2 = leftSide ? VW - cfg.smallW + 14 : 18;
+      const types = ['a','b','c'];
+      monsters.push({
+        x:mx2,
+        y:y - cfg.smallGapY - monsterSize.h,
+        w:monsterSize.w,
+        h:monsterSize.h,
+        vx: (cfg.monsterSpeed + 0.12) * (leftSide ? -1 : 1),
+        startX:mx2,
+        range:Math.max(20, cfg.smallW - Math.floor(monsterSize.w * 0.4)),
+        type: types[(i + 2) % 3],
+        t: Math.random()*100,
+        level
+      });
+    }
+    const sx = leftSide ? Math.min(cfg.mainW - 35, 90 + Math.random()*30) : VW - cfg.mainW + 30 + Math.random()*35;
+    stars.push({x:sx, y:y - cfg.starYOffset, taken:false, t:Math.random()*100});
+    if (i % 2 === 1) {
+      stars.push({x: leftSide ? VW - 35 : 35, y:y - cfg.smallGapY - 25, taken:false, t:Math.random()*100});
+    }
+  }
+
+  const topY = worldH - 30 - (floors + 1) * floorH + 40;
+  platforms.push({x: VW/2 - 45, y: topY + 34, w:90, h:12, top:true});
+  goal = {x: VW/2 - 10, y: topY + 6, w:20, h:28};
+
+  player.x = 20; player.y = worldH - 30 - 28;
+  player.vx = 0; player.vy = 0;
+  player.onGround = false;
+  state.bumps = 0; state.stars = 0;
+  clearInput();
+}
+
+let camY = 0;
+function updateCamera() {
+  const target = player.y - VH * 0.55;
+  camY += (target - camY) * 0.15;
+  camY = Math.max(0, Math.min(worldH - VH, camY));
+}
+
+// Physics
+const GRAV = 0.5, MOVE = 1.6, JUMP_V = -11, MAX_FALL = 10;
+
+function updatePlayer() {
+  let ax = 0;
+  if (keys['ArrowLeft']||keys['a']||input.left) ax -= 1;
+  if (keys['ArrowRight']||keys['d']||input.right) ax += 1;
+  player.vx = ax * MOVE;
+  if (ax !== 0) player.facing = ax;
+  const jumpHeld = keys[' ']||keys['ArrowUp']||keys['w']||input.jump;
+  if (jumpHeld && player.onGround) { player.vy = JUMP_V; player.onGround = false; }
+  player.vy += GRAV;
+  if (player.vy > MAX_FALL) player.vy = MAX_FALL;
+  player.x += player.vx;
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > VW) player.x = VW - player.w;
+  player.y += player.vy;
+  player.onGround = false;
+  for (const p of platforms) {
+    if (player.x + player.w > p.x && player.x < p.x + p.w) {
+      if (player.vy >= 0 && player.y + player.h >= p.y && player.y + player.h - player.vy <= p.y + 2) {
+        player.y = p.y - player.h; player.vy = 0; player.onGround = true;
+      }
+    }
+  }
+  for (const m of monsters) {
+    if (overlap(player, m)) { bumpPlayer(); break; }
+  }
+  for (const s of stars) {
+    if (!s.taken && Math.abs((player.x + player.w/2) - s.x) < 12 &&
+        Math.abs((player.y + player.h/2) - (s.y + 4)) < 14) {
+      s.taken = true; state.stars++;
+    }
+  }
+  if (goal && overlap(player, goal)) { reachGoal(); }
+  player.animT += Math.abs(player.vx) * 0.2 + 0.05;
+}
+
+function reachGoal() {
+  if (state.level < state.maxLevel) {
+    state.level++;
+    state.levelBannerT = 110;
+    buildLevel(state.level);
+    camY = worldH - VH;
+    playLevelMusic(state.level);
+  } else {
+    stopMusic();
+    playVictoryJingle();
+    state.screen = 'win';
+    state.winT = 0;
+  }
+}
+
+function bumpPlayer() {
+  state.bumps++;
+  player.vy = -5;
+  player.vx = -player.facing * 3;
+  player.y += 50;
+  if (player.y > worldH - 58) player.y = worldH - 58;
+}
+
+function overlap(a,b){return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;}
+
+function updateMonsters() {
+  for (const m of monsters) {
+    m.x += m.vx;
+    if (m.x < m.startX - m.range) { m.x = m.startX - m.range; m.vx *= -1; }
+    if (m.x > m.startX + m.range) { m.x = m.startX + m.range; m.vx *= -1; }
+    m.t++;
+  }
+}
+
+function updateStars(){ for(const s of stars) s.t++; }
+
+// ===== ADRIAN SPRITE =====
+// Large, detailed. ~18x28 bounding. Red shirt, white "A", yellow cape,
+// backpack, explorer hat, blue pants, boots.
+function drawAdrian(x, y, animT, facing, big) {
+  const bx = Math.floor(x), by = Math.floor(y);
+  const flip = facing < 0;
+  const fx = v => flip ? (bx + 18 - v) : (bx + v);
+  const bob = Math.floor(Math.sin(animT) * 1);
+  const legFrame = Math.floor(animT) % 2;
+
+  // Cape behind (waves)
+  const capeWave = Math.floor(Math.sin(animT * 0.8) * 1);
+  rect(fx(flip?2:-3), by + 7 + bob + capeWave, 4, 11, C.adrianCape);
+  rect(fx(flip?1:-4), by + 9 + bob + capeWave, 3, 8, C.adrianCapeDk);
+  rect(fx(flip?0:-5), by + 11 + bob + capeWave, 2, 5, C.adrianCape);
+
+  // Backpack
+  rect(fx(flip?12:2), by + 10 + bob, 4, 9, C.adrianBag);
+  rect(fx(flip?12:2), by + 10 + bob, 4, 2, C.adrianBagLt);
+  rect(fx(flip?13:3), by + 13 + bob, 2, 2, '#2a1008');
+  rect(fx(flip?13:3), by + 16 + bob, 2, 1, C.adrianBagLt);
+
+  // Head (bigger, more defined)
+  rect(fx(5), by + bob, 10, 9, C.adrianSkin);
+  rect(fx(5), by + 7 + bob, 10, 2, C.adrianSkinShade);
+  // Ears
+  rect(fx(4), by + 4 + bob, 1, 2, C.adrianSkinShade);
+  rect(fx(15), by + 4 + bob, 1, 2, C.adrianSkinShade);
+
+  // Explorer hat
+  rect(fx(4), by + bob, 12, 3, C.adrianHat);
+  rect(fx(3), by + 2 + bob, 14, 2, C.adrianHat);
+  rect(fx(3), by + 2 + bob, 14, 1, C.adrianHatBand);
+  rect(fx(5), by + bob, 10, 1, C.adrianHatBand);
+  // Hair peeking
+  rect(fx(5), by + 4 + bob, 1, 1, C.adrianHair);
+  rect(fx(14), by + 4 + bob, 1, 1, C.adrianHair);
+
+  // Eyes (larger, expressive)
+  rect(fx(7), by + 4 + bob, 2, 2, C.eyeW);
+  rect(fx(11), by + 4 + bob, 2, 2, C.eyeW);
+  rect(fx(8), by + 5 + bob, 1, 1, C.eyeB);
+  rect(fx(12), by + 5 + bob, 1, 1, C.eyeB);
+  // Determined eyebrows
+  rect(fx(7), by + 3 + bob, 2, 1, C.adrianHair);
+  rect(fx(11), by + 3 + bob, 2, 1, C.adrianHair);
+  // Nose + mouth
+  rect(fx(10), by + 6 + bob, 1, 1, C.adrianSkinShade);
+  rect(fx(8), by + 7 + bob, 4, 1, '#7a2a1a');
+
+  // Neck
+  rect(fx(8), by + 9 + bob, 4, 1, C.adrianSkinShade);
+
+  // Torso - RED shirt
+  rect(fx(4), by + 10 + bob, 12, 9, C.adrianShirt);
+  rect(fx(4), by + 10 + bob, 12, 1, C.adrianShirtLt);
+  rect(fx(4), by + 18 + bob, 12, 1, C.adrianShirtDk);
+  // Shoulders
+  rect(fx(4), by + 10 + bob, 1, 2, C.adrianShirtLt);
+  rect(fx(15), by + 10 + bob, 1, 2, C.adrianShirtLt);
+
+  // Big WHITE "A" on chest
+  // A shape in 5x7
+  const ax = fx(flip?7:7), ay = by + 12 + bob;
+  rect(ax + 1, ay, 3, 1, C.adrianA);
+  rect(ax, ay + 1, 5, 1, C.adrianA);
+  rect(ax, ay + 2, 1, 5, C.adrianA);
+  rect(ax + 4, ay + 2, 1, 5, C.adrianA);
+  rect(ax + 1, ay + 4, 3, 1, C.adrianA);
+
+  // Arms
+  const armSwing = Math.floor(Math.sin(animT) * 1);
+  rect(fx(3), by + 11 + bob + armSwing, 2, 5, C.adrianShirt);
+  rect(fx(15), by + 11 + bob - armSwing, 2, 5, C.adrianShirt);
+  // Hands
+  rect(fx(3), by + 16 + bob + armSwing, 2, 2, C.adrianSkin);
+  rect(fx(15), by + 16 + bob - armSwing, 2, 2, C.adrianSkin);
+
+  // Belt
+  rect(fx(4), by + 19 + bob, 12, 1, '#3a1a08');
+  rect(fx(9), by + 19 + bob, 2, 1, C.gold);
+
+  // Pants
+  if (legFrame === 0) {
+    rect(fx(5), by + 20 + bob, 3, 5, C.adrianPants);
+    rect(fx(11), by + 20 + bob, 3, 5, C.adrianPants);
+    rect(fx(5), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(11), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    // Boots
+    rect(fx(4), by + 25 + bob, 4, 3, C.adrianBoot);
+    rect(fx(10), by + 25 + bob, 4, 3, C.adrianBoot);
+  } else {
+    rect(fx(5), by + 20 + bob, 3, 4, C.adrianPants);
+    rect(fx(11), by + 21 + bob, 3, 4, C.adrianPants);
+    rect(fx(5), by + 20 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(11), by + 21 + bob, 3, 1, C.adrianPantsLt);
+    rect(fx(3), by + 24 + bob, 5, 3, C.adrianBoot);
+    rect(fx(11), by + 25 + bob, 4, 3, C.adrianBoot);
+  }
+}
+
+// ===== BABY SAM SPRITE =====
+// Chubby baby in diaper, holding a baby bottle
+function drawSam(x, y, t, holdBottle) {
+  const bob = Math.floor(Math.sin(t * 0.08) * 1);
+  const bx = Math.floor(x), by = Math.floor(y) + bob;
+  // Glow
+  for (let r = 10; r > 0; r -= 2) {
+    ctx.fillStyle = `rgba(255,240,140,${0.06 + (10-r)*0.02})`;
+    ctx.fillRect(
+      Math.floor(offX() + (bx - r) * scale),
+      Math.floor(offY() + (by - r) * scale),
+      Math.ceil((20 + r*2) * scale),
+      Math.ceil((26 + r*2) * scale)
+    );
+  }
+  // Head (big chubby)
+  rect(bx + 3, by, 14, 11, C.samSkin);
+  rect(bx + 2, by + 2, 1, 6, C.samSkin);
+  rect(bx + 17, by + 2, 1, 6, C.samSkin);
+  rect(bx + 3, by + 9, 14, 2, '#d8a878');
+  // Hair tuft
+  rect(bx + 8, by, 4, 2, C.samHair);
+  rect(bx + 9, by - 1, 2, 1, C.samHair);
+  // Eyes (happy)
+  rect(bx + 6, by + 4, 2, 2, C.eyeW);
+  rect(bx + 12, by + 4, 2, 2, C.eyeW);
+  rect(bx + 7, by + 5, 1, 1, C.eyeB);
+  rect(bx + 13, by + 5, 1, 1, C.eyeB);
+  // Blush
+  rect(bx + 4, by + 7, 2, 1, '#ff9a9a');
+  rect(bx + 14, by + 7, 2, 1, '#ff9a9a');
+  // Smile
+  rect(bx + 8, by + 8, 4, 1, '#c83a3a');
+  rect(bx + 9, by + 9, 2, 1, '#ff6a8a');
+  // Body
+  rect(bx + 4, by + 11, 12, 6, C.samSkin);
+  // Diaper
+  rect(bx + 3, by + 16, 14, 5, C.samDiaper);
+  rect(bx + 3, by + 16, 14, 1, C.samDiaperShade);
+  rect(bx + 3, by + 20, 14, 1, C.samDiaperShade);
+  // Legs (chubby)
+  rect(bx + 5, by + 21, 3, 4, C.samSkin);
+  rect(bx + 12, by + 21, 3, 4, C.samSkin);
+  // Feet
+  rect(bx + 4, by + 25, 4, 1, C.samSkin);
+  rect(bx + 12, by + 25, 4, 1, C.samSkin);
+
+  // Arms
+  const wave = Math.sin(t * 0.12) > 0 ? 1 : 0;
+  rect(bx + 1, by + 12 - wave, 3, 5, C.samSkin);
+  rect(bx + 16, by + 12 - (1-wave), 3, 5, C.samSkin);
+
+  // Bottle in hand
+  if (holdBottle !== false) {
+    const btX = bx + 16, btY = by + 13;
+    rect(btX, btY, 4, 6, C.samBottle);
+    rect(btX, btY, 4, 1, C.samBottleCap);
+    rect(btX, btY + 1, 4, 1, '#ffb2c8');
+    rect(btX + 1, btY + 2, 2, 3, C.samBottleMilk);
+  }
+}
+
+// ===== MONSTER SPRITE =====
+function drawMonster(m) {
+  const bx = Math.floor(m.x), by = Math.floor(m.y);
+  const bob = Math.floor(Math.sin(m.t * 0.15) * 1);
+  const col = m.type === 'a' ? C.monsterA : m.type === 'b' ? C.monsterB : C.monsterC;
+  const level = m.level || state.level;
+  const shade = level === 1 ? C.monsterShade : level === 2 ? '#2b1234' : '#140814';
+  const eyeColor = level === 3 ? '#ff5353' : C.eyeB;
+  const toothColor = level === 1 ? '#ffe6e6' : '#fff';
+  const s = (m.w || 18) / 18;
+  const R = (x, y, w, h, color) => rect(bx + x * s, by + (y + bob) * s, w * s, h * s, color);
+
+  // Main body grows bigger and more menacing each level
+  R(2, 1, 14, 4, col);
+  R(1, 4, 16, 7, col);
+  R(2, 10, 14, 4, col);
+  R(3, 13, 12, 2, shade);
+
+  // Belly / lower shadow
+  R(3, 9, 12, 2, shade);
+
+  // Horns and spikes
+  R(3, -1, 2, 2, col);
+  R(13, -1, 2, 2, col);
+  if (level >= 2) {
+    R(1, 1, 2, 2, col);
+    R(15, 1, 2, 2, col);
+    R(6, -2, 2, 2, shade);
+    R(10, -2, 2, 2, shade);
+  }
+  if (level >= 3) {
+    R(0, 5, 1, 3, shade);
+    R(17, 5, 1, 3, shade);
+    R(5, -3, 2, 2, shade);
+    R(11, -3, 2, 2, shade);
+  }
+
+  // Eyes
+  const ex = Math.floor(Math.sin(m.t * 0.1) * (level >= 2 ? 2 : 1));
+  R(3, 4, 5, 4, C.eyeW);
+  R(10, 4, 5, 4, C.eyeW);
+  R(5 + ex, 5, level >= 3 ? 2 : 1.5, 2, eyeColor);
+  R(12 + ex, 5, level >= 3 ? 2 : 1.5, 2, eyeColor);
+  if (level >= 2) {
+    R(3, 3, 5, 1, '#1a001a');
+    R(10, 3, 5, 1, '#1a001a');
+  }
+
+  // Mouth
+  R(5, 10, 8, 3, '#160008');
+  if (level === 1) {
+    R(8, 11, 2, 2, '#ff6a8a');
+  } else if (level === 2) {
+    R(5, 10, 1, 2, toothColor);
+    R(8, 10, 1, 2, toothColor);
+    R(11, 10, 1, 2, toothColor);
+    R(7, 12, 4, 1, '#8cff7b');
+  } else {
+    R(5, 10, 1, 3, toothColor);
+    R(7, 10, 1, 2, toothColor);
+    R(10, 10, 1, 2, toothColor);
+    R(12, 10, 1, 3, toothColor);
+    R(7, 12, 4, 1, '#ff7b7b');
+  }
+
+  // Arms / claws
+  R(0, 8, 2, 4, col);
+  R(16, 8, 2, 4, col);
+  if (level >= 2) {
+    R(-1, 11, 1, 1, toothColor);
+    R(18, 11, 1, 1, toothColor);
+  }
+
+  // Feet
+  R(3, 15, 4, 2, '#2a1a2a');
+  R(11, 15, 4, 2, '#2a1a2a');
+  if (level >= 3) {
+    R(3, 17, 1, 1, toothColor);
+    R(6, 17, 1, 1, toothColor);
+    R(11, 17, 1, 1, toothColor);
+    R(14, 17, 1, 1, toothColor);
+  }
+}
+
+function drawStar(s) {
+  if (s.taken) return;
+  const bx = Math.floor(s.x) - 5, by = Math.floor(s.y) + Math.floor(Math.sin(s.t * 0.1) * 2);
+  rect(bx + 4, by, 2, 1, C.gold);
+  rect(bx + 3, by + 1, 4, 1, C.gold);
+  rect(bx, by + 2, 10, 2, C.gold);
+  rect(bx + 1, by + 4, 8, 1, C.goldDk);
+  rect(bx + 2, by + 5, 2, 1, C.goldDk);
+  rect(bx + 6, by + 5, 2, 1, C.goldDk);
+  if (Math.floor(s.t) % 20 < 10) rect(bx + 4, by - 2, 1, 1, '#fff');
+}
+
+// ===== FAMILY SPRITES =====
+function drawDad(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.09 + 1) * 1);
+  const bx = x, by = y + bob;
+  // Hair
+  rect(bx + 3, by, 10, 2, C.dadHair);
+  rect(bx + 2, by + 1, 12, 2, C.dadHair);
+  // Head
+  rect(bx + 3, by + 2, 10, 7, C.dadSkin);
+  rect(bx + 3, by + 8, 10, 1, '#d8a878');
+  rect(bx + 6, by + 5, 1, 1, C.eyeB);
+  rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#7a2a1a');
+  // Neck
+  rect(bx + 7, by + 9, 3, 1, '#d8a878');
+  // Shirt
+  rect(bx + 2, by + 10, 12, 8, C.dadShirt);
+  rect(bx + 2, by + 10, 12, 1, C.dadShirtLt);
+  // Pants
+  rect(bx + 3, by + 18, 10, 5, C.dadPants);
+  // Arms waving
+  const wave = Math.sin(t * 0.15 + 1) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.dadShirt);
+  rect(bx + 14, by + 9 - wave, 2, 6, C.dadShirt);
+  rect(bx, by + 14 + wave, 2, 2, C.dadSkin);
+  rect(bx + 14, by + 14 - wave, 2, 2, C.dadSkin);
+  // Legs/shoes
+  rect(bx + 4, by + 23, 3, 2, '#1a1a1a');
+  rect(bx + 9, by + 23, 3, 2, '#1a1a1a');
+}
+
+function drawMom(x, y, t) {
+  const bob = Math.floor(Math.sin(t * 0.1) * 1);
+  const bx = x, by = y + bob;
+  // Long hair
+  rect(bx + 2, by, 12, 4, C.momHair);
+  rect(bx + 1, by + 2, 14, 5, C.momHair);
+  rect(bx + 1, by + 7, 2, 5, C.momHair);
+  rect(bx + 13, by + 7, 2, 5, C.momHair);
+  // Head
+  rect(bx + 3, by + 3, 10, 6, C.momSkin);
+  rect(bx + 6, by + 5, 1, 1, C.eyeB);
+  rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#c83a3a');
+  // Dress
+  rect(bx + 2, by + 9, 12, 9, C.momDress);
+  rect(bx + 2, by + 9, 12, 1, C.momDressLt);
+  rect(bx + 1, by + 18, 14, 4, C.momDress);
+  // Arms cheering
+  const wave = Math.sin(t * 0.15) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.momSkin);
+  rect(bx + 14, by + 9 - wave, 2, 6, C.momSkin);
+  // Legs
+  rect(bx + 4, by + 22, 2, 3, C.momSkin);
+  rect(bx + 10, by + 22, 2, 3, C.momSkin);
+}
+
+function drawSisTan(x, y, t) {
+  // TALLEST of the kids
+  const bob = Math.floor(Math.sin(t * 0.12 + 2) * 1);
+  const bx = x, by = y + bob;
+  // Long dark hair
+  rect(bx + 2, by, 12, 3, C.sis1Hair);
+  rect(bx + 1, by + 2, 14, 5, C.sis1Hair);
+  rect(bx + 1, by + 7, 2, 6, C.sis1Hair);
+  rect(bx + 13, by + 7, 2, 6, C.sis1Hair);
+  // Head (TAN skin)
+  rect(bx + 3, by + 3, 10, 6, C.sis1Skin);
+  rect(bx + 6, by + 5, 1, 1, C.eyeB);
+  rect(bx + 10, by + 5, 1, 1, C.eyeB);
+  rect(bx + 7, by + 7, 3, 1, '#a82a3a');
+  // Dress (purple)
+  rect(bx + 2, by + 9, 12, 10, C.sis1Dress);
+  rect(bx + 2, by + 9, 12, 1, C.sis1DressLt);
+  rect(bx + 1, by + 19, 14, 3, C.sis1Dress);
+  // Arms cheering
+  const wave = Math.sin(t * 0.15 + 2) > 0 ? -3 : 0;
+  rect(bx, by + 9 + wave, 2, 6, C.sis1Skin);
+  rect(bx + 14, by + 9 - wave, 2, 6, C.sis1Skin);
+  // Legs
+  rect(bx + 4, by + 22, 2, 4, C.sis1Skin);
+  rect(bx + 10, by + 22, 2, 4, C.sis1Skin);
+}
+
+function drawSisLight(x, y, t) {
+  // Lighter skin, shorter than tan sis but still taller than Adrian
+  const bob = Math.floor(Math.sin(t * 0.11 + 3) * 1);
+  const bx = x, by = y + bob;
+  rect(bx + 2, by + 1, 12, 3, C.sis2Hair);
+  rect(bx + 1, by + 3, 14, 4, C.sis2Hair);
+  rect(bx + 1, by + 7, 2, 4, C.sis2Hair);
+  rect(bx + 13, by + 7, 2, 4, C.sis2Hair);
+  rect(bx + 3, by + 4, 10, 6, C.sis2Skin);
+  rect(bx + 6, by + 6, 1, 1, C.eyeB);
+  rect(bx + 10, by + 6, 1, 1, C.eyeB);
+  rect(bx + 7, by + 8, 3, 1, '#c83a3a');
+  rect(bx + 2, by + 10, 12, 9, C.sis2Dress);
+  rect(bx + 2, by + 10, 12, 1, C.sis2DressLt);
+  rect(bx + 1, by + 19, 14, 3, C.sis2Dress);
+  const wave = Math.sin(t * 0.15 + 3) > 0 ? -3 : 0;
+  rect(bx, by + 10 + wave, 2, 6, C.sis2Skin);
+  rect(bx + 14, by + 10 - wave, 2, 6, C.sis2Skin);
+  rect(bx + 4, by + 22, 2, 3, C.sis2Skin);
+  rect(bx + 10, by + 22, 2, 3, C.sis2Skin);
+}
+
+// ===== BACKGROUND (level themes) =====
+function drawBackground(cam) {
+  const theme = getTheme();
+  const bands = [
+    {c: theme.skyBands[0], h: 70},
+    {c: theme.skyBands[1], h: 40},
+    {c: theme.skyBands[2], h: 70},
+    {c: theme.skyBands[3], h: 60},
+    {c: theme.skyBands[4], h: 200}
+  ];
+  let yy = 0;
+  for (const b of bands) { rect(0, yy, VW, b.h, b.c); yy += b.h; }
+
+  // Orb / moon / storm glow
+  const orbY = 50 - cam * 0.1;
+  rect(VW - 60, orbY, 32, 32, theme.orbOuter);
+  if (theme.orbType === 'moon') {
+    rect(VW - 56, orbY + 2, 24, 24, theme.orbInner);
+    rect(VW - 48, orbY + 2, 18, 24, bands[1].c);
+  } else {
+    rect(VW - 58, orbY - 2, 28, 36, theme.orbOuter);
+    rect(VW - 56, orbY + 2, 24, 28, theme.orbInner);
+  }
+  if (theme.orbType === 'storm') {
+    drawLightning(VW - 44, orbY + 36);
+  }
+
+  // Distant mountains
+  const mountY = 200 - cam * 0.15;
+  drawMountainRange(mountY, theme.mountain1);
+  drawMountainRange(mountY + 20, theme.mountain2);
+
+  // Theme skyline / structures
+  const cityY = 260 - cam * 0.25;
+  drawCity(cityY, theme);
+
+  // Clouds / fog
+  const cloudCount = state.level === 3 ? 5 : 4;
+  for (let i = 0; i < cloudCount; i++) {
+    const cx = (i * 70 + (state.t * (state.level === 3 ? 0.35 : 0.15))) % (VW + 40) - 20;
+    const cy = 60 + i * 50 - cam * 0.2;
+    if (cy > -20 && cy < VH) drawCloud(cx, cy, theme);
+  }
+
+  // Ground
+  const groundY = worldH - 30 - cam;
+  if (groundY < VH + 30) {
+    rect(0, groundY, VW, 30, theme.sand);
+    rect(0, groundY, VW, 3, theme.ground);
+    rect(0, groundY + 28, VW, 2, theme.ground);
+    for (let i = 0; i < 3; i++) drawLevelDecor(theme, 20 + i * 80, groundY - 26);
+  }
+}
+
+function drawMountainRange(y, color) {
+  const peaks = [0, 30, 60, 100, 140, 180, 220, 240];
+  const heights = [25, 40, 35, 50, 30, 45, 38, 40];
+  for (let i = 0; i < peaks.length - 1; i++) {
+    const x = peaks[i], nx = peaks[i+1];
+    const h = heights[i];
+    for (let j = 0; j < h; j++) {
+      const w = Math.max(1, Math.floor((nx - x) * (1 - j / h)));
+      rect(x + Math.floor(((nx - x) - w) / 2), y + h - j, w, 2, color);
+    }
+  }
+  rect(0, y + 50, VW, 20, color);
+}
+
+function drawCity(y, theme) {
+  const buildings = [
+    {x:8, w:18, h:45},
+    {x:28, w:14, h:30},
+    {x:44, w:22, h:60},
+    {x:68, w:16, h:38},
+    {x:86, w:20, h:52},
+    {x:108, w:16, h:42},
+    {x:126, w:14, h:34},
+    {x:142, w:22, h:50},
+    {x:166, w:16, h:38},
+    {x:184, w:18, h:52},
+    {x:204, w:14, h:34},
+    {x:220, w:14, h:30}
+  ];
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    const color = theme.cityPalette[i % theme.cityPalette.length];
+    rect(b.x, y - b.h, b.w, b.h, color);
+    for (let wy = y - b.h + 4; wy < y - 4; wy += 5) {
+      for (let wx = b.x + 2; wx < b.x + b.w - 2; wx += 4) {
+        if ((wx + wy) % 7 < 3) rect(wx, wy, 1, 1, theme.window);
+      }
+    }
+    if (state.level === 2 && i % 3 === 0) {
+      rect(b.x + 1, y - b.h - 5, 2, 5, theme.window);
+    }
+    if (state.level === 3 && i % 4 === 1) {
+      rect(b.x + Math.floor(b.w / 2), y - b.h - 6, 1, 6, theme.window);
+      rect(b.x + Math.floor(b.w / 2) - 1, y - b.h - 2, 3, 1, theme.window);
+    }
+  }
+}
+
+function drawCloud(x, y, theme) {
+  rect(x + 2, y, 8, 3, theme.cloud1);
+  rect(x, y + 2, 12, 3, theme.cloud1);
+  rect(x + 2, y + 5, 8, 2, theme.cloud2);
+  if (state.level === 3 && Math.floor(state.t / 18) % 2 === 0) {
+    rect(x + 5, y + 7, 1, 3, '#eef8ff');
+    rect(x + 4, y + 9, 1, 2, '#eef8ff');
+  }
+}
+
+function drawSaguaro(x, y) {
+  rect(x, y, 6, 26, C.cactus);
+  rect(x + 1, y, 4, 26, C.cactusDk);
+  rect(x - 3, y + 8, 3, 2, C.cactus);
+  rect(x - 3, y + 4, 2, 6, C.cactus);
+  rect(x + 6, y + 12, 3, 2, C.cactus);
+  rect(x + 7, y + 6, 2, 8, C.cactus);
+  rect(x + 2, y + 4, 1, 1, C.cactusDk);
+  rect(x + 2, y + 12, 1, 1, C.cactusDk);
+}
+
+function drawDeadTree(x, y) {
+  rect(x + 2, y + 8, 3, 18, '#2b1e16');
+  rect(x, y + 13, 3, 2, '#2b1e16');
+  rect(x - 1, y + 9, 2, 5, '#2b1e16');
+  rect(x + 5, y + 11, 3, 2, '#2b1e16');
+  rect(x + 7, y + 7, 2, 6, '#2b1e16');
+  rect(x + 1, y + 3, 5, 6, '#5faa46');
+  rect(x, y + 5, 7, 4, '#8bd26a');
+}
+
+function drawCrystalCluster(x, y) {
+  rect(x + 1, y + 10, 4, 16, '#9dc8ff');
+  rect(x + 6, y + 14, 4, 12, '#7ea8ff');
+  rect(x + 11, y + 8, 4, 18, '#d9f1ff');
+  rect(x + 2, y + 8, 2, 2, '#eef8ff');
+  rect(x + 7, y + 12, 2, 2, '#eef8ff');
+  rect(x + 12, y + 6, 2, 2, '#ffffff');
+}
+
+function drawLightning(x, y) {
+  rect(x, y, 2, 6, '#eef8ff');
+  rect(x - 2, y + 5, 4, 2, '#eef8ff');
+  rect(x - 1, y + 7, 2, 5, '#eef8ff');
+}
+
+function drawLevelDecor(theme, x, y) {
+  if (theme.decor === 'deadTree') return drawDeadTree(x, y);
+  if (theme.decor === 'crystal') return drawCrystalCluster(x, y);
+  return drawSaguaro(x, y);
+}
+
+// ===== PLATFORMS =====
+function drawPlatform(p) {
+  if (p.ground) return;
+  const theme = getTheme();
+  rect(p.x, p.y, p.w, p.h, theme.platformMain);
+  rect(p.x, p.y, p.w, 2, theme.platformLight);
+  rect(p.x, p.y + p.h - 2, p.w, 2, theme.platformDark);
+  for (let i = 0; i < p.w; i += 10) {
+    rect(p.x + i, p.y + 2, 1, p.h - 4, theme.platformDark);
+    rect(p.x + i + 4, p.y + p.h/2 - 1, 1, 1, theme.platformBolt);
+  }
+  if (state.level === 2) {
+    for (let i = 6; i < p.w; i += 24) {
+      rect(p.x + i, p.y + p.h - 1, 2, 3, '#b8ff6a');
+    }
+  }
+  if (state.level === 3) {
+    for (let i = 8; i < p.w; i += 20) {
+      rect(p.x + i, p.y + 4, 4, 1, '#eef8ff');
+    }
+  }
+}
+
+// ===== TEXT =====
+function drawText(str, x, y, size, color, shadow) {
+  ctx.save();
+  const pxSize = Math.max(6, Math.floor(size * scale));
+  ctx.font = `${pxSize}px 'Press Start 2P', monospace`;
+  ctx.textBaseline = 'top';
+  if (shadow) {
+    ctx.fillStyle = shadow;
+    ctx.fillText(str, Math.floor(offX() + x * scale + 2), Math.floor(offY() + y * scale + 2));
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(str, Math.floor(offX() + x * scale), Math.floor(offY() + y * scale));
+  ctx.restore();
+}
+
+// ===== HUD =====
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(offX(), offY(), VW * scale, 16 * scale);
+  drawText('★' + state.stars, 6, 5, 7, C.gold, C.textShadow);
+  drawText('LV:' + state.level, VW/2 - 18, 5, 7, '#fff', C.textShadow);
+  drawText(state.level === 1 ? 'DESERT' : state.level === 2 ? 'TOXIC' : 'STORM', 90, 5, 6, '#fff', C.textShadow);
+  const height = Math.max(0, Math.floor(((worldH - 30) - (player.y + player.h)) / 10));
+  drawText('H:' + height, VW - 40, 5, 7, '#fff', C.textShadow);
+}
+
+function drawLevelBanner() {
+  if (state.screen !== 'play' || state.levelBannerT <= 0) return;
+  const a = Math.min(0.75, state.levelBannerT / 80);
+  ctx.fillStyle = `rgba(0,0,0,${a})`;
+  ctx.fillRect(offX(), offY(), VW * scale, VH * scale);
+  rect(22, 172, 196, 68, '#1a0a3a');
+  rect(22, 172, 196, 3, C.gold);
+  rect(22, 237, 196, 3, '#8a5a10');
+  drawBlockTitle('LEVEL ' + state.level, VW/2 - 54, 186, 2, C.gold, '#c8142a', '#000');
+  drawText(levelNames[state.level], VW/2 - 54, 218, 5, '#fff', '#000');
+}
+
+// ===== FAMILY AT BOTTOM =====
+function drawFamilyAtBottom(cam) {
+  const groundY = worldH - 30;
+  if (groundY - cam > VH + 10) return;
+  const y = groundY - 26;
+  drawDad(140, y - cam, state.t);
+  drawMom(165, y - cam + 1, state.t);
+  drawSisTan(190, y - cam - 1, state.t);
+  drawSisLight(215, y - cam + 1, state.t);
+  state.cheerTimer++;
+  if (state.cheerTimer > 140) {
+    state.cheerTimer = 0;
+    state.cheerIndex = (state.cheerIndex + 1) % cheers.length;
+  }
+  drawBubble(120, y - cam - 24, cheers[state.cheerIndex]);
+}
+
+function drawBubble(x, y, text) {
+  const w = Math.min(text.length * 5 + 8, 110);
+  const h = 13;
+  rect(x, y, w, h, '#fff');
+  rect(x - 1, y + 1, 1, h - 2, '#fff');
+  rect(x + w, y + 1, 1, h - 2, '#fff');
+  rect(x + 1, y - 1, w - 2, 1, '#fff');
+  rect(x + 1, y + h, w - 2, 1, '#fff');
+  rect(x + 14, y + h, 2, 2, '#fff');
+  rect(x + 15, y + h + 2, 2, 2, '#fff');
+  ctx.save();
+  ctx.fillStyle = '#1a0a2a';
+  const pxSize = Math.max(5, Math.floor(4.5 * scale));
+  ctx.font = `${pxSize}px 'Press Start 2P', monospace`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, Math.floor(offX() + (x + 3) * scale), Math.floor(offY() + (y + 4) * scale));
+  ctx.restore();
+}
+
+// ===== BLOCK TITLE FONT =====
+const FONT = {
+  'A':['01110','10001','10001','11111','10001','10001','10001'],
+  'B':['11110','10001','10001','11110','10001','10001','11110'],
+  'C':['01111','10000','10000','10000','10000','10000','01111'],
+  'D':['11110','10001','10001','10001','10001','10001','11110'],
+  'E':['11111','10000','10000','11110','10000','10000','11111'],
+  'F':['11111','10000','10000','11110','10000','10000','10000'],
+  'G':['01111','10000','10000','10111','10001','10001','01111'],
+  'H':['10001','10001','10001','11111','10001','10001','10001'],
+  'I':['11111','00100','00100','00100','00100','00100','11111'],
+  'L':['10000','10000','10000','10000','10000','10000','11111'],
+  'M':['10001','11011','10101','10001','10001','10001','10001'],
+  'N':['10001','11001','10101','10011','10001','10001','10001'],
+  'O':['01110','10001','10001','10001','10001','10001','01110'],
+  'P':['11110','10001','10001','11110','10000','10000','10000'],
+  'R':['11110','10001','10001','11110','10100','10010','10001'],
+  'S':['01111','10000','10000','01110','00001','00001','11110'],
+  'T':['11111','00100','00100','00100','00100','00100','00100'],
+  'U':['10001','10001','10001','10001','10001','10001','01110'],
+  'V':['10001','10001','10001','10001','10001','01010','00100'],
+  'W':['10001','10001','10001','10001','10101','11011','10001'],
+  'Y':['10001','10001','01010','00100','00100','00100','00100'],
+  ' ':['00000','00000','00000','00000','00000','00000','00000'],
+  '!':['00100','00100','00100','00100','00100','00000','00100'],
+  '1':['00100','01100','00100','00100','00100','00100','01110'],
+  '2':['01110','10001','00001','00010','00100','01000','11111'],
+  '3':['11110','00001','00001','01110','00001','00001','11110']
+};
+
+function drawBlockTitle(text, x, y, size, fill, outline, shadow) {
+  for (let i = 0; i < text.length; i++) {
+    const g = FONT[text[i].toUpperCase()];
+    if (!g) continue;
+    const gx = x + i * 6 * size;
+    // Shadow
+    if (shadow) drawGlyph(g, gx + size*1.5, y + size*1.5, size, shadow);
+    // Outline
+    if (outline) {
+      for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]]) {
+        drawGlyph(g, gx + dx, y + dy, size, outline);
+      }
+    }
+    drawGlyph(g, gx, y, size, fill);
+  }
+}
+
+function drawGlyph(g, x, y, size, color) {
+  for (let r = 0; r < g.length; r++) {
+    for (let c = 0; c < g[r].length; c++) {
+      if (g[r][c] === '1') rect(x + c * size, y + r * size, size, size, color);
+    }
+  }
+}
+
+// ===== TITLE SCREEN =====
+function drawTitle() {
+  state.t++;
+  // Dramatic sunset sky
+  const bands = [
+    {c: '#1a0a3a', h: 50},
+    {c: '#4a1a5a', h: 40},
+    {c: '#8a2a6a', h: 50},
+    {c: '#c84a5a', h: 50},
+    {c: '#ff8a3a', h: 60},
+    {c: '#ffb86a', h: 177}
+  ];
+  let yy = 0;
+  for (const b of bands) { rect(0, yy, VW, b.h, b.c); yy += b.h; }
+
+  // Rays of light behind title
+  for (let i = 0; i < 8; i++) {
+    const ang = i * (Math.PI / 8) + state.t * 0.003;
+    const cx = VW/2, cy = 110;
+    const len = 180;
+    for (let d = 0; d < len; d += 2) {
+      const x = cx + Math.cos(ang) * d;
+      const y = cy + Math.sin(ang) * d;
+      if (x < 0 || x > VW || y < 0 || y > VH) break;
+      if (d > 10 && d % 8 < 4) {
+        rect(x, y, 2, 2, `rgba(255,220,120,${0.15 * (1 - d/len)})`.replace(/rgba/, 'rgba'));
+        ctx.fillStyle = `rgba(255,220,120,${0.15 * (1 - d/len)})`;
+        ctx.fillRect(
+          Math.floor(offX() + x * scale),
+          Math.floor(offY() + y * scale),
+          Math.ceil(2 * scale),
+          Math.ceil(2 * scale)
+        );
+      }
+    }
+  }
+
+  // Stars twinkling in upper sky
+  for (let i = 0; i < 20; i++) {
+    const sx = (i * 37) % VW;
+    const sy = (i * 13) % 90;
+    if ((state.t/8 + i) % 12 < 6) rect(sx, sy, 1, 1, '#fff');
+  }
+
+  // City silhouette at horizon
+  drawCity(200);
+  // Mountains
+  drawMountainRange(160, '#2a1040');
+
+  // Designer credit at top
+  drawText('DESIGNED BY UNCLE MARIO', VW/2 - 72, 6, 5, '#ffd26a', C.textShadow);
+
+  // BIG TITLE
+  drawBlockTitle('SUPER', VW/2 - 45, 30, 3, C.gold, '#c8142a', '#2a0a1a');
+  drawBlockTitle('ADRIAN', VW/2 - 54, 62, 3, '#ff4a4a', '#ffd23a', '#2a0a1a');
+
+  // Subtitle banner
+  rect(VW/2 - 60, 98, 120, 12, '#1a0a3a');
+  rect(VW/2 - 60, 98, 120, 2, C.gold);
+  rect(VW/2 - 60, 108, 120, 2, '#8a5a10');
+  drawText("A BROTHER'S QUEST", VW/2 - 54, 101, 5, C.gold, '#000');
+
+  // Small 3-level note
+  drawText('3 LEVEL RESCUE', VW/2 - 38, 116, 5, '#fff', '#000');
+
+  // COVER ART: family lineup with big detailed Adrian
+  // Ground platform for them to stand on
+  rect(0, 280, VW, 100, '#3a1a2a');
+  rect(0, 278, VW, 4, C.sand);
+  rect(0, 282, VW, 2, C.ground);
+
+  // Saguaros decorating
+  drawSaguaro(10, 254);
+  drawSaguaro(220, 254);
+
+  const t = state.t;
+  // Dad (left)
+  drawDad(20, 252, t);
+  // Mom
+  drawMom(46, 252, t);
+
+  // BIG Adrian front-center (larger for cover)
+  drawAdrianBig(100, 236, t);
+
+  // Sam floating beside Adrian, waving
+  drawSam(146, 224, t);
+  // Little hearts around Sam
+  if (Math.floor(t/20) % 2 === 0) {
+    rect(140, 220, 2, 2, '#ff5a8a');
+    rect(168, 226, 2, 2, '#ff5a8a');
+  }
+
+  // Tan sister (tallest of the three kids besides Adrian)
+  drawSisTan(180, 250, t);
+  // Light sister
+  drawSisLight(210, 252, t);
+
+  // Confetti drifting
+  for (let i = 0; i < 15; i++) {
+    const cx = (i * 23 + t * 0.5) % VW;
+    const cy = (i * 17 + t * 1.2) % 280;
+    const cols = ['#ff3a3a','#3aff6a','#3a9aff','#ffd23a','#ff3aff'];
+    rect(cx, cy, 2, 2, cols[i % cols.length]);
+  }
+}
+
+// Extra-large Adrian for the title cover, with huge white A
+function drawAdrianBig(x, y, t) {
+  // 36x44 scaled hero portrait style
+  const bx = Math.floor(x), by = Math.floor(y);
+  const bob = Math.floor(Math.sin(t * 0.1) * 1);
+  // Cape sweeping behind
+  const cw = Math.floor(Math.sin(t * 0.08) * 2);
+  rect(bx - 6, by + 18 + bob + cw, 6, 14, C.adrianCape);
+  rect(bx - 8, by + 22 + bob + cw, 4, 10, C.adrianCapeDk);
+  rect(bx - 10, by + 26 + bob + cw, 3, 6, C.adrianCape);
+  rect(bx + 30, by + 18 + bob - cw, 6, 14, C.adrianCape);
+  rect(bx + 32, by + 22 + bob - cw, 4, 10, C.adrianCapeDk);
+
+  // Backpack
+  rect(bx + 28, by + 22 + bob, 5, 14, C.adrianBag);
+  rect(bx + 28, by + 22 + bob, 5, 2, C.adrianBagLt);
+  rect(bx + 29, by + 26 + bob, 3, 3, '#2a1008');
+  rect(bx + 29, by + 32 + bob, 3, 2, C.adrianBagLt);
+
+  // Head
+  rect(bx + 8, by + bob, 16, 14, C.adrianSkin);
+  rect(bx + 8, by + 12 + bob, 16, 2, C.adrianSkinShade);
+  rect(bx + 7, by + 6 + bob, 1, 3, C.adrianSkinShade);
+  rect(bx + 24, by + 6 + bob, 1, 3, C.adrianSkinShade);
+
+  // Hat
+  rect(bx + 6, by + bob, 20, 5, C.adrianHat);
+  rect(bx + 4, by + 3 + bob, 24, 3, C.adrianHat);
+  rect(bx + 4, by + 3 + bob, 24, 1, C.adrianHatBand);
+  rect(bx + 8, by + bob, 16, 1, C.adrianHatBand);
+  // Gold badge
+  rect(bx + 14, by + 1 + bob, 4, 2, C.gold);
+  rect(bx + 15, by + 2 + bob, 2, 1, C.goldDk);
+
+  // Eyes big
+  rect(bx + 10, by + 7 + bob, 3, 3, C.eyeW);
+  rect(bx + 17, by + 7 + bob, 3, 3, C.eyeW);
+  rect(bx + 11, by + 8 + bob, 2, 2, C.eyeB);
+  rect(bx + 18, by + 8 + bob, 2, 2, C.eyeB);
+  rect(bx + 12, by + 8 + bob, 1, 1, C.eyeW);
+  rect(bx + 19, by + 8 + bob, 1, 1, C.eyeW);
+  // Brows
+  rect(bx + 10, by + 6 + bob, 3, 1, C.adrianHair);
+  rect(bx + 17, by + 6 + bob, 3, 1, C.adrianHair);
+  // Nose
+  rect(bx + 15, by + 10 + bob, 2, 2, C.adrianSkinShade);
+  // Mouth — determined smile
+  rect(bx + 12, by + 12 + bob, 8, 1, '#7a2a1a');
+  rect(bx + 13, by + 13 + bob, 6, 1, '#c83a3a');
+
+  // Neck
+  rect(bx + 13, by + 14 + bob, 6, 2, C.adrianSkinShade);
+
+  // Torso - red shirt large
+  rect(bx + 6, by + 16 + bob, 20, 16, C.adrianShirt);
+  rect(bx + 6, by + 16 + bob, 20, 2, C.adrianShirtLt);
+  rect(bx + 6, by + 30 + bob, 20, 2, C.adrianShirtDk);
+  // Shoulders
+  rect(bx + 6, by + 16 + bob, 2, 3, C.adrianShirtLt);
+  rect(bx + 24, by + 16 + bob, 2, 3, C.adrianShirtLt);
+
+  // HUGE WHITE "A" on chest
+  const ax = bx + 11, ay = by + 19 + bob;
+  rect(ax + 3, ay, 4, 2, C.adrianA);
+  rect(ax + 2, ay + 2, 6, 2, C.adrianA);
+  rect(ax, ay + 4, 2, 8, C.adrianA);
+  rect(ax + 8, ay + 4, 2, 8, C.adrianA);
+  rect(ax + 2, ay + 7, 6, 2, C.adrianA);
+  // A shadow
+  rect(ax + 1, ay + 12, 2, 1, '#c8c8c8');
+  rect(ax + 7, ay + 12, 2, 1, '#c8c8c8');
+
+  // Arms
+  rect(bx + 4, by + 18 + bob, 3, 10, C.adrianShirt);
+  rect(bx + 25, by + 18 + bob, 3, 10, C.adrianShirt);
+  rect(bx + 4, by + 28 + bob, 3, 3, C.adrianSkin);
+  rect(bx + 25, by + 28 + bob, 3, 3, C.adrianSkin);
+  // Fists (victory)
+  rect(bx + 3, by + 27 + bob, 4, 3, C.adrianSkin);
+  rect(bx + 25, by + 27 + bob, 4, 3, C.adrianSkin);
+
+  // Belt
+  rect(bx + 6, by + 32 + bob, 20, 2, '#3a1a08');
+  rect(bx + 14, by + 32 + bob, 4, 2, C.gold);
+  rect(bx + 15, by + 32 + bob, 2, 2, C.goldDk);
+
+  // Pants
+  rect(bx + 8, by + 34 + bob, 6, 8, C.adrianPants);
+  rect(bx + 18, by + 34 + bob, 6, 8, C.adrianPants);
+  rect(bx + 8, by + 34 + bob, 6, 1, C.adrianPantsLt);
+  rect(bx + 18, by + 34 + bob, 6, 1, C.adrianPantsLt);
+  // Boots
+  rect(bx + 7, by + 42 + bob, 7, 3, C.adrianBoot);
+  rect(bx + 18, by + 42 + bob, 7, 3, C.adrianBoot);
+}
+
+// ===== CELEBRATION WIN SCREEN =====
+// Family hugging then tossing Sam like a volleyball in a loop
+let celebratePositions = null;
+
+function initCelebrate() {
+  // Configure the toss loop: 4 "catchers" pass Sam around
+  // Positions for each catcher (Dad, Mom, TanSis, LightSis — Adrian in middle)
+  celebratePositions = {
+    catchers: [
+      {name:'dad',  x: 30,  y: 270},
+      {name:'mom',  x: 70,  y: 272},
+      {name:'sis1', x: 150, y: 268},
+      {name:'sis2', x: 190, y: 272}
+    ],
+    adrian: {x: 108, y: 260},
+    tossOrder: [0, 2, 1, 3], // dad -> sis1 -> mom -> sis2 -> dad
+    tossDuration: 70 // frames per toss
+  };
+  state.celebrateLine = 0;
+  state.celebrateLineTimer = 0;
+}
+
+function drawWin() {
+  state.winT++;
+  if (!celebratePositions) initCelebrate();
+  const t = state.winT;
+
+  // Phase 1: hug together (0-120), Phase 2+: toss loop forever
+  const phase = t < 140 ? 'hug' : 'toss';
+
+  // Dramatic background - pulsing rainbow sky
+  const hue = (t * 2) % 360;
+  // Sky bands shifting
+  const bands = [
+    {c: `hsl(${hue}, 60%, 20%)`, h: 60},
+    {c: `hsl(${(hue+30)%360}, 70%, 30%)`, h: 60},
+    {c: `hsl(${(hue+60)%360}, 80%, 45%)`, h: 80},
+    {c: `hsl(${(hue+90)%360}, 80%, 55%)`, h: 80},
+    {c: `hsl(${(hue+120)%360}, 70%, 60%)`, h: 147}
+  ];
+  let yy = 0;
+  for (const b of bands) {
+    ctx.fillStyle = b.c;
+    ctx.fillRect(Math.floor(offX()), Math.floor(offY() + yy * scale), Math.ceil(VW * scale), Math.ceil(b.h * scale));
+    yy += b.h;
+  }
+
+  // Flashy rays from center
+  const cx = VW/2, cy = VH/2;
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2 + t * 0.02;
+    const len = 300;
+    ctx.fillStyle = i % 2 === 0 ? `rgba(255,220,100,0.15)` : `rgba(255,100,200,0.1)`;
+    ctx.save();
+    ctx.translate(Math.floor(offX() + cx * scale), Math.floor(offY() + cy * scale));
+    ctx.rotate(ang);
+    ctx.fillRect(0, -6 * scale, len * scale, 12 * scale);
+    ctx.restore();
+  }
+
+  // Starburst overlay
+  for (let i = 0; i < 30; i++) {
+    const sx = ((i * 41 + t * 3) % VW);
+    const sy = ((i * 67 + t * 2) % VH);
+    if ((t + i) % 20 < 10) rect(sx, sy, 2, 2, '#fff');
+  }
+
+  // Confetti
+  for (let i = 0; i < 60; i++) {
+    const cxp = (i * 29 + t * 2.2) % VW;
+    const cyp = ((i * 53 + t * 3.5) % (VH + 40));
+    const cols = ['#ff3a3a','#3aff6a','#3a9aff','#ffd23a','#ff3aff','#ffffff','#ffaa3a'];
+    rect(cxp, cyp, 3, 3, cols[i % cols.length]);
+  }
+
+  // Title
+  drawBlockTitle('YOU WIN!', VW/2 - 45, 30, 2, C.gold, '#c8142a', '#000');
+  if (phase === 'hug') {
+    drawText('SAM IS SAFE!', VW/2 - 42, 60, 6, '#fff', '#000');
+  } else {
+    drawText('FAMILY TIME!', VW/2 - 42, 60, 6, '#fff', '#000');
+  }
+
+  // Ground
+  rect(0, 300, VW, 127, '#4a2a5a');
+  rect(0, 298, VW, 4, '#8a5a2a');
+
+  // Draw all family members close together
+  const cp = celebratePositions;
+
+  if (phase === 'hug') {
+    // Everyone close-clustered hugging, slight bobbing
+    drawDad(cp.catchers[0].x + 20, cp.catchers[0].y, t);
+    drawMom(cp.catchers[1].x + 20, cp.catchers[1].y, t);
+    drawAdrian(cp.adrian.x - 10, cp.adrian.y, t * 0.08, 1, true);
+    drawSam(cp.adrian.x + 12, cp.adrian.y - 6, t, true);
+    drawSisTan(cp.catchers[2].x - 8, cp.catchers[2].y, t);
+    drawSisLight(cp.catchers[3].x - 12, cp.catchers[3].y, t);
+
+    // Heart particles floating
+    for (let i = 0; i < 8; i++) {
+      const hx = 40 + i * 22 + Math.sin(t * 0.05 + i) * 6;
+      const hy = 240 - (t * 0.8 + i * 15) % 120;
+      drawHeart(hx, hy);
+    }
+
+    // Speech: "Family Hug!" or Adrian: "I saved Sam!"
+    if (t > 30 && t < 140) {
+      drawBubble(70, 220, 'I SAVED SAM!');
+    }
+  } else {
+    // TOSS PHASE - loop forever
+    // Everyone stays spread but close-ish
+    drawDad(cp.catchers[0].x, cp.catchers[0].y, t);
+    drawMom(cp.catchers[1].x, cp.catchers[1].y, t);
+    drawAdrian(cp.adrian.x, cp.adrian.y, t * 0.08, 1, true);
+    drawSisTan(cp.catchers[2].x, cp.catchers[2].y, t);
+    drawSisLight(cp.catchers[3].x, cp.catchers[3].y, t);
+
+    // Compute Sam's position along a tossing arc
+    const tossT = (t - 140);
+    const cycle = cp.tossDuration;
+    const idx = Math.floor(tossT / cycle) % cp.tossOrder.length;
+    const nextIdx = (idx + 1) % cp.tossOrder.length;
+    const from = cp.catchers[cp.tossOrder[idx]];
+    const to = cp.catchers[cp.tossOrder[nextIdx]];
+    const p = (tossT % cycle) / cycle; // 0..1
+    // Interp x
+    const sx = from.x + 6 + (to.x - from.x) * p;
+    // Parabolic y: start/end at catcher shoulders, peak high
+    const startY = from.y - 10;
+    const endY = to.y - 10;
+    const peakY = 90; // high arc
+    // quadratic bezier between start, peak, end
+    const sy = (1-p)*(1-p) * startY + 2*(1-p)*p * peakY + p*p * endY;
+
+    // Sam spinning
+    ctx.save();
+    const realX = offX() + sx * scale;
+    const realY = offY() + sy * scale;
+    ctx.translate(realX, realY);
+    ctx.rotate(p * Math.PI * 2);
+    ctx.translate(-realX, -realY);
+    drawSam(sx - 10, sy - 13, t, true);
+    ctx.restore();
+
+    // Motion trail
+    for (let k = 1; k <= 3; k++) {
+      const pk = Math.max(0, p - k * 0.08);
+      const tx = from.x + 6 + (to.x - from.x) * pk;
+      const ty = (1-pk)*(1-pk) * startY + 2*(1-pk)*pk * peakY + pk*pk * endY;
+      ctx.fillStyle = `rgba(255,240,140,${0.3 - k * 0.08})`;
+      ctx.fillRect(
+        Math.floor(offX() + (tx - 4) * scale),
+        Math.floor(offY() + (ty - 4) * scale),
+        Math.ceil(10 * scale),
+        Math.ceil(10 * scale)
+      );
+    }
+
+    // Rotating speech lines
+    const lines = [
+      {who: 'dad', text: 'LOOK AT HIM GO!'},
+      {who: 'sis1', text: 'THAT BOY HEAVY!'},
+      {who: 'mom', text: 'MY BABY!'},
+      {who: 'sis2', text: 'WHEEEE!'},
+      {who: 'adrian', text: 'HA HA!'},
+      {who: 'sis1', text: 'CATCH HIM!'}
+    ];
+    const lineIdx = Math.floor(tossT / 90) % lines.length;
+    const lineTime = tossT % 90;
+    if (lineTime < 70) {
+      const line = lines[lineIdx];
+      let by = 220, bx = 30;
+      if (line.who === 'dad')    { bx = 20;  by = 244; }
+      if (line.who === 'mom')    { bx = 50;  by = 244; }
+      if (line.who === 'sis1')   { bx = 120; by = 240; }
+      if (line.who === 'sis2')   { bx = 160; by = 244; }
+      if (line.who === 'adrian') { bx = 80;  by = 232; }
+      drawBubble(bx, by, line.text);
+    }
+  }
+
+  // Restart hint
+  if (Math.floor(t / 30) % 2 === 0 && t > 160) {
+    drawText(isTouch ? 'TAP TO RESTART' : 'PRESS ENTER', VW/2 - 52, 400, 5, '#fff', '#000');
+  }
+}
+
+function drawHeart(x, y) {
+  rect(x+1, y, 2, 1, '#ff3a5a');
+  rect(x+4, y, 2, 1, '#ff3a5a');
+  rect(x, y+1, 7, 2, '#ff3a5a');
+  rect(x+1, y+3, 5, 1, '#ff3a5a');
+  rect(x+2, y+4, 3, 1, '#ff3a5a');
+  rect(x+3, y+5, 1, 1, '#ff3a5a');
+  rect(x+1, y+1, 1, 1, '#ff8aaa');
+}
+
+// ===== WIN SCREEN RESTART =====
+window.addEventListener('keydown', e => {
+  if (state.screen === 'win' && (e.key === 'Enter' || e.key === ' ') && state.winT > 160) {
+    resetToTitle();
+  }
+});
+canvas.addEventListener('click', () => {
+  if (state.screen === 'win' && state.winT > 160) resetToTitle();
+});
+
+function resetToTitle() {
+  stopMusic();
+  state.screen = 'title';
+  state.winT = 0;
+  state.level = 1;
+  state.levelBannerT = 0;
+  celebratePositions = null;
+  startBtn.style.display = '';
+}
+
+function startGame() {
+  initAudio();
+  state.level = 1;
+  buildLevel(state.level);
+  state.screen = 'play';
+  state.t = 0;
+  state.cheerIndex = 0;
+  state.cheerTimer = 0;
+  state.levelBannerT = 90;
+  camY = worldH - VH;
+  playLevelMusic(state.level);
+  startBtn.style.display = 'none';
+  if (isTouch) {
+    document.getElementById('btn-left').classList.remove('hidden');
+    document.getElementById('btn-right').classList.remove('hidden');
+    document.getElementById('btn-jump').classList.remove('hidden');
+  }
+}
+
+// Main loop
+function update() {
+  state.t++;
+  if (state.screen === 'play') {
+    if (state.levelBannerT > 0) {
+      state.levelBannerT--;
+      updateCamera();
+      return;
+    }
+    updatePlayer();
+    updateMonsters();
+    updateStars();
+    updateCamera();
+  }
+}
+
+function render() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (state.screen === 'title') {
+    drawTitle();
+    return;
+  }
+  if (state.screen === 'win') {
+    drawWin();
+    return;
+  }
+
+  drawBackground(camY);
+  drawFamilyAtBottom(camY);
+  for (const p of platforms) drawPlatform({...p, y: p.y - camY});
+  for (const s of stars) drawStar({...s, y: s.y - camY});
+  for (const m of monsters) drawMonster({...m, y: m.y - camY});
+  if (goal) drawSam(goal.x, goal.y - camY, state.t, true);
+  drawAdrian(player.x, player.y - camY, player.animT, player.facing, false);
+  drawHUD();
+  drawLevelBanner();
+}
+
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
